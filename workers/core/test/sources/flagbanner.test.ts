@@ -6,6 +6,7 @@ import {
   DEFAULT_FONT,
   DEFAULT_THEME,
   MAX_CHARS,
+  MAX_FLAG_HEIGHT,
   layoutFlags,
   parseFont,
   parseStyle,
@@ -193,14 +194,16 @@ describe('layoutFlags', () => {
     }
   });
 
-  it('caps flag size for very short messages', () => {
-    const layout = layoutFlags(
-      splitMessage('A'),
-      THEMES['birthday-dark'],
-      'circle'
-    );
-    expect(layout.flagWidth).toBeLessThanOrEqual(130);
-    expect(layout.flags[0].x).toBeCloseTo(layout.width / 2);
+  it('caps flag height for short messages in every style', () => {
+    for (const style of ['mono', 'duo', 'circle'] as const) {
+      const layout = layoutFlags(
+        splitMessage('A'),
+        THEMES['birthday-dark'],
+        style
+      );
+      expect(layout.flagHeight).toBeCloseTo(MAX_FLAG_HEIGHT);
+      expect(layout.flags[0].x).toBeCloseTo(layout.width / 2);
+    }
   });
 
   it('renders nothing for an empty message', () => {
