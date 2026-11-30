@@ -313,12 +313,13 @@ const BODY: Record<FlagStyle, number> = {
 export const CORD = 0.22;
 
 /** How far each string sags at its middle, by number of lines. */
-const SAG: Record<number, number> = { 1: 170, 2: 90 };
+const SAG: Record<number, number> = { 1: 90, 2: 50 };
 
 const ROPE_TOP = 24;
 const LINE_GAP = 48;
 const BOTTOM_PAD = 24;
-const MAX_FLAG_WIDTH = 130;
+/** The tallest a flag gets, cord included, however short the message. */
+export const MAX_FLAG_HEIGHT = 130;
 /** Flags hang between these fractions of the string's width. */
 export const SPAN_START = 0.06;
 const SPAN_END = 0.94;
@@ -380,7 +381,8 @@ export const layoutFlags = (
   // Both lines share one flag size, set by whichever line needs the most room.
   const maxSlots = Math.max(1, ...lines.map((line) => slotsFor(line)));
   const span = (SPAN_END - SPAN_START) * VIEW_WIDTH;
-  const slot = Math.min(span / maxSlots, MAX_FLAG_WIDTH / FILL);
+  const maxFlagWidth = MAX_FLAG_HEIGHT / (CORD + BODY[style]);
+  const slot = Math.min(span / maxSlots, maxFlagWidth / FILL);
   const flagWidth = slot * FILL;
   const cordLength = flagWidth * CORD;
   const flagHeight = cordLength + flagWidth * BODY[style];
