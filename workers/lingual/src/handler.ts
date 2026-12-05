@@ -10,7 +10,9 @@ import type {
   TwitchSendMessage,
 } from '@pvtch/shared/twitch-queue';
 
+import { channelEmoteNames } from './lingo/channel-emotes';
 import { messageKey } from './lingo/message-key';
+import { NO_EMOTES, type EmoteNames } from './lingo/preprocess';
 import {
   translateChatMessageV2,
   translateRequestV2,
@@ -93,6 +95,7 @@ export async function handleLingualEvent(
   // only Lingual's translate command gets past this; nothing else reaches a
   // model. The command needs no channel language: the chatter names one.
   let translate: () => Promise<ChatTranslation>;
+  let emotes: EmoteNames = NO_EMOTES;
   if (text.startsWith('!')) {
     const request = settings.commandEnabled
       ? parseTranslateCommand(text, settings.command)
@@ -102,10 +105,12 @@ export async function handleLingualEvent(
   } else {
     const { language } = settings;
     if (!language) return ack;
-    translate = () => translateChatMessageV2(env, event, language);
+    const names = await channelEmoteNames(channel, message.broadcasterId);
+    emotes = names;
+    translate = () => translateChatMessageV2(env, event, language, names);
   }
 
-  const key = await messageKey(event.message.fragments);
+  const key = await messageKey(event.message.fragments, emotes);
 
   if (now - message.timestamp > MAX_REPLY_AGE_MS) {
     // A retry that Queues delivered later than planned: this message set the

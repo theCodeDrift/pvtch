@@ -40,6 +40,16 @@ export class FakeChannel {
       [Symbol.dispose]: () => {},
     };
   }
+  /** The channel's third-party emote names. */
+  emoteNames: string[] = [];
+  emotesCalls = 0;
+  emotes() {
+    this.emotesCalls += 1;
+    return {
+      names: () => this.emoteNames,
+      [Symbol.dispose]: () => {},
+    };
+  }
   lingual() {
     return {
       getSettings: () => this.settings,

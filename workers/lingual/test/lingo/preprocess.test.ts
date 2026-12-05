@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { preprocess, textFromFragments } from '../../src/lingo/preprocess';
+import {
+  isReactionOnly,
+  preprocess,
+  textFromFragments,
+} from '../../src/lingo/preprocess';
+
+const EMOTES = new Set(['LULW', 'KEKW', 'om', 'Wokege', 'clappi']);
 
 describe('preprocess', () => {
   it('strips http and https URLs', () => {
@@ -18,8 +24,23 @@ describe('preprocess', () => {
     );
   });
 
-  it('strips all-caps emote tokens of 3+ chars', () => {
-    expect(preprocess('LULW that was funny KEKW')).toBe('that was funny');
+  it("strips the channel's third-party emotes by exact name", () => {
+    expect(preprocess('LULW that was funny KEKW', EMOTES)).toBe(
+      'that was funny'
+    );
+    expect(preprocess('Wokege om clappi', EMOTES)).toBe('');
+    // Names are case-sensitive, as chat clients match them.
+    expect(preprocess('Om nom', EMOTES)).toBe('Om nom');
+  });
+
+  it('keeps shouted words', () => {
+    expect(preprocess('WHAT IS THAT')).toBe('WHAT IS THAT');
+    expect(preprocess('QUE ES ESO', EMOTES)).toBe('QUE ES ESO');
+  });
+
+  it('strips invisible characters chat clients add to repeats', () => {
+    expect(preprocess('om \u034F', EMOTES)).toBe('');
+    expect(preprocess('hola\u{E0000} amigos')).toBe('hola amigos');
   });
 
   it('keeps sentence-initial capitalized words', () => {
@@ -34,7 +55,7 @@ describe('preprocess', () => {
   });
 
   it('returns empty string when everything strips', () => {
-    expect(preprocess('@a @b PogChamp LULW https://x')).toBe('');
+    expect(preprocess('@a @b PogChamp LULW https://x', EMOTES)).toBe('');
   });
 
   it('collapses 3+ identical char runs to 2 chars', () => {
@@ -70,7 +91,44 @@ describe('fragment-based detection input', () => {
 
   it('still strips third-party emotes that arrive as text', () => {
     expect(
-      preprocess(textFromFragments([{ type: 'text', text: 'KEKW que risa' }]))
+      preprocess(
+        textFromFragments([{ type: 'text', text: 'KEKW que risa' }]),
+        EMOTES
+      )
     ).toBe('que risa');
   });
+});
+
+describe('isReactionOnly', () => {
+  it.each([
+    'lol',
+    'LMAOO',
+    'o7',
+    'D:',
+    ':O',
+    'aaa',
+    'hmm mhm',
+    'xdd',
+    'W',
+    'gg ez',
+    'hahaha',
+    'jajaja',
+    'kkkk',
+    'ww',
+    '草',
+    'ㅋㅋ',
+    '55',
+    '???',
+    '❤️',
+    '',
+  ])('skips %j', (text) => {
+    expect(isReactionOnly(text)).toBe(true);
+  });
+
+  it.each(['yes', 'hola', 'ja', 'lol que risa', 'no way', 'oh no', 'merci'])(
+    'keeps %j',
+    (text) => {
+      expect(isReactionOnly(text)).toBe(false);
+    }
+  );
 });

@@ -7,7 +7,15 @@ import type {
 import { v2ConfigFromEnv, type V2Config } from './config-v2';
 import { targetLanguageProbability } from './detector-v2';
 import { describeOpenRouterError, openRouterClient } from './openrouter';
-import { URL_RE, preprocess, textFromFragments } from './preprocess';
+import {
+  INVISIBLE_RE,
+  NO_EMOTES,
+  URL_RE,
+  isReactionOnly,
+  preprocess,
+  textFromFragments,
+  type EmoteNames,
+} from './preprocess';
 import { translateRequestedV2, translateV2 } from './translator-v2';
 
 /** Twitch's chat message length limit. */
@@ -59,32 +67,46 @@ export interface V2Trace {
 }
 
 /** The message for the translator: Twitch tags native emotes and cheermotes
- * exactly, so they don't spend tokens there, and URLs have nothing to
- * translate. Mentions stay in the reply. */
-function textForTranslator(fragments: readonly ChatFragment[]): string {
+ * exactly, and the channel's third-party emotes are known by name, so none
+ * of them spend tokens there; URLs have nothing to translate. Mentions stay
+ * in the reply. */
+function textForTranslator(
+  fragments: readonly ChatFragment[],
+  emotes: EmoteNames
+): string {
   return fragments
     .filter(({ type }) => type !== 'emote' && type !== 'cheermote')
     .map((fragment) => fragment.text)
     .join('')
+    .replaceAll(INVISIBLE_RE, '')
     .replaceAll(URL_RE, ' ')
-    .replaceAll(/\s+/g, ' ')
-    .trim();
+    .split(/\s+/)
+    .filter((token) => token.length > 0 && !emotes.has(token))
+    .join(' ');
 }
 
 /**
  * The OpenRouter flow. It only translates when the decision model is highly
  * confident the message isn't in the target language, so a failure or any
  * doubt stays quiet. Detection runs on the message's text without emotes and
- * mentions; the translator gets the message without emotes or URLs.
+ * mentions, and is skipped when only universal reactions (lol, o7, haha)
+ * are left; the translator gets the message without emotes or URLs.
+ * `emotes` names the channel's third-party emotes.
  */
 export async function traceChatMessageV2(
   env: Env,
   event: ChatMessageEvent,
   targetLanguage: string,
-  evalConfig?: V2Config
+  evalConfig?: V2Config,
+  emotes: EmoteNames = NO_EMOTES
 ): Promise<V2Trace> {
-  const cleaned = preprocess(textFromFragments(event.message.fragments));
-  if (cleaned.length === 0) return { outcome: 'nothing-to-detect', cleaned };
+  const cleaned = preprocess(
+    textFromFragments(event.message.fragments),
+    emotes
+  );
+  if (isReactionOnly(cleaned)) {
+    return { outcome: 'nothing-to-detect', cleaned };
+  }
 
   let config: V2Config;
   try {
@@ -129,7 +151,7 @@ export async function traceChatMessageV2(
 
   // Past detection a translation is required, so the translator doesn't
   // judge the language again.
-  const input = textForTranslator(event.message.fragments);
+  const input = textForTranslator(event.message.fragments, emotes);
   let translation: string;
   try {
     translation = await translateV2(client, input, targetLanguage, {
@@ -170,12 +192,15 @@ const FAILED_OUTCOMES: ReadonlySet<V2Outcome> = new Set([
 export async function translateChatMessageV2(
   env: Env,
   event: ChatMessageEvent,
-  targetLanguage: string
+  targetLanguage: string,
+  emotes: EmoteNames = NO_EMOTES
 ): Promise<ChatTranslation> {
   const { outcome, reply } = await traceChatMessageV2(
     env,
     event,
-    targetLanguage
+    targetLanguage,
+    undefined,
+    emotes
   );
   if (reply) return { kind: 'reply', reply };
   return FAILED_OUTCOMES.has(outcome) ? { kind: 'failed' } : { kind: 'quiet' };

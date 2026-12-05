@@ -164,6 +164,48 @@ describe('translateChatMessageV2', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
+  it('calls nothing when only universal reactions remain', async () => {
+    const text = 'lol o7 D: hahaha';
+    const event = chatEvent({
+      message: { text, fragments: [{ type: 'text', text }] },
+    });
+
+    await expect(translateEvent(event)).resolves.toEqual(quiet);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("leaves the channel's third-party emotes out of detection and translation", async () => {
+    const text = 'Wokege hola om amigos \u034F';
+    const event = chatEvent({
+      message: { text, fragments: [{ type: 'text', text }] },
+    });
+
+    await translateChatMessageV2(
+      env,
+      event,
+      'english',
+      new Set(['Wokege', 'om'])
+    );
+
+    const [detection] = decide.mock.calls[0] as [
+      { decisionsRequest: { state: string } },
+    ];
+    expect(detection.decisionsRequest.state).toBe('hola amigos');
+    expect(fencedMessage().message).toBe('hola amigos');
+  });
+
+  it('calls nothing when only third-party emotes remain', async () => {
+    const text = 'om om \u034F';
+    const event = chatEvent({
+      message: { text, fragments: [{ type: 'text', text }] },
+    });
+
+    await expect(
+      translateChatMessageV2(env, event, 'english', new Set(['om']))
+    ).resolves.toEqual(quiet);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('detects on cleaned text and translates the original', async () => {
     const original = '@bob hola amigos, ¿cómo están?';
     await translateEvent(
