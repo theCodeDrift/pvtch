@@ -59,7 +59,16 @@ export const EMOTE_SOURCES: readonly EmoteSource[] = [
   {
     id: '7tv',
     url: (id) => `https://7tv.io/v3/users/twitch/${id}`,
-    names: (body) => field(asRecord(asRecord(body).emote_set).emotes, 'name'),
+    names: (body) => {
+      // A 7TV account with no active set has `emote_set: null`, and an
+      // empty set can leave out `emotes`: both mean no emotes, not a failure.
+      const set = asRecord(body).emote_set;
+      if (set === null || set === undefined) return [];
+      const { emotes } = asRecord(set);
+      return emotes === null || emotes === undefined
+        ? []
+        : field(emotes, 'name');
+    },
   },
   {
     id: '7tv-global',

@@ -93,6 +93,23 @@ describe('ChannelEmotes', () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
+  it('treats a 7TV account without an active set as no emotes', async () => {
+    const url = `https://7tv.io/v3/users/twitch/${BROADCASTER_ID}`;
+    // eslint-disable-next-line unicorn/no-null -- 7TV's payload uses null
+    responses[url] = { id: 'x', emote_set: null };
+
+    const names = await emotes.names();
+
+    expect(names).not.toContain('Wokege');
+    expect(console.warn).not.toHaveBeenCalled();
+
+    // Fetched again on the normal schedule, not the failure retry.
+    fetcher.mockClear();
+    vi.advanceTimersByTime(EMOTE_RETRY_MS);
+    await emotes.names();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('fetches once for concurrent first calls', async () => {
     await Promise.all([emotes.names(), emotes.names()]);
 
