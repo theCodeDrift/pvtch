@@ -9,6 +9,7 @@ import {
   RETRY_DELAY_SECONDS,
   handleLingualEvent,
 } from '../src/handler';
+import { clearEmoteNameCache } from '../src/lingo/channel-emotes';
 import { messageKey } from '../src/lingo/message-key';
 import {
   translateChatMessageV2,
@@ -52,6 +53,7 @@ describe('handleLingualEvent', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     t = createTestEnv();
+    clearEmoteNameCache();
     t.channel(BROADCASTER_ID).settings = {
       language: 'english',
       command: '!tr',
@@ -86,6 +88,71 @@ describe('handleLingualEvent', () => {
       replyParentMessageId: 'msg-1',
       timestamp: NOW,
     });
+  });
+
+  it("passes the channel's third-party emote names, asking once per isolate", async () => {
+    t.channel(BROADCASTER_ID).emoteNames = ['om', 'Wokege'];
+
+    await handleLingualEvent(
+      t.env,
+      handlerEvent(chatEvent(), { messageId: 'm-1' }),
+      delivery(1, 'q-1')
+    );
+    await handleLingualEvent(
+      t.env,
+      handlerEvent(
+        chatEvent({
+          message: {
+            text: 'adiós amigos',
+            fragments: [{ type: 'text', text: 'adiós amigos' }],
+          },
+        }),
+        { messageId: 'm-2' }
+      ),
+      delivery(1, 'q-2')
+    );
+
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(translate.mock.calls[0]?.[3]).toEqual(new Set(['om', 'Wokege']));
+    expect(t.channel(BROADCASTER_ID).emotesCalls).toBe(1);
+  });
+
+  it('translates without emote names when the channel cannot give them', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    t.channel(BROADCASTER_ID).emotes = () => {
+      throw new Error('storage is down');
+    };
+
+    await handleLingualEvent(t.env, handlerEvent(), delivery(1));
+
+    expect(translate.mock.calls[0]?.[3]).toEqual(new Set());
+    expect(t.send).toHaveBeenCalledOnce();
+  });
+
+  it("drops a repeat that differs only by the channel's emotes", async () => {
+    t.channel(BROADCASTER_ID).emoteNames = ['Wokege'];
+    const withEmote = 'Wokege hola amigos, ¿cómo están todos esta noche?';
+
+    await handleLingualEvent(
+      t.env,
+      handlerEvent(chatEvent(), { messageId: 'm-1' }),
+      delivery(1, 'q-1')
+    );
+    await handleLingualEvent(
+      t.env,
+      handlerEvent(
+        chatEvent({
+          message: {
+            text: withEmote,
+            fragments: [{ type: 'text', text: withEmote }],
+          },
+        }),
+        { messageId: 'm-2' }
+      ),
+      delivery(1, 'q-2')
+    );
+
+    expect(translate).toHaveBeenCalledOnce();
   });
 
   it('posts a plain message with the no-thread flag', async () => {

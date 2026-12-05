@@ -17,6 +17,7 @@ import type { StorageEnv } from '../storage-env';
 import { queryRows } from '../helpers/query-rows';
 import { JobScheduler, type ScheduledJob } from '../helpers/job-scheduler';
 import { twitchChannelMigrations } from './twitch-channel/migrations';
+import { ChannelEmotes } from './twitch-channel/plugins/channel-emotes';
 import { Flags } from './twitch-channel/plugins/flags';
 import { Lingual } from './twitch-channel/plugins/lingual';
 import { MessageCache } from './twitch-channel/plugins/message-cache';
@@ -99,10 +100,12 @@ const RECONCILE_TASK_PREFIX = 'reconcile-subscriptions:';
  * Holds what every handler shares: handler enablement, EventSub
  * subscription records and chat-send token buckets per sender, key claims
  * for dedupe, and the scheduler. Handler- and feature-specific state lives
- * in RpcTarget plugins (`lingual()`, `flags()`, `messageCache()`).
+ * in RpcTarget plugins (`lingual()`, `flags()`, `messageCache()`,
+ * `emotes()`).
  *
  * Makes no Twitch API calls: subscription work is requested by sending
  * `sync` messages to the `twitch-events` queue, which pvtch-twitch consumes.
+ * `emotes()` fetches the public 7TV, BetterTTV and FrankerFaceZ APIs.
  */
 export class TwitchChannel extends DurableObject<StorageEnv> {
   private sql: SqlStorage;
@@ -110,6 +113,7 @@ export class TwitchChannel extends DurableObject<StorageEnv> {
   private _lingual!: Lingual;
   private _flags!: Flags;
   private _messageCache!: MessageCache;
+  private _emotes!: ChannelEmotes;
 
   constructor(ctx: DurableObjectState, env: StorageEnv) {
     super(ctx, env);
@@ -130,6 +134,7 @@ export class TwitchChannel extends DurableObject<StorageEnv> {
     this._lingual = new Lingual(this.sql);
     this._flags = new Flags(this.sql);
     this._messageCache = new MessageCache(this.env.MESSAGE_CACHE_TTL_MS);
+    this._emotes = new ChannelEmotes(() => this.broadcasterId());
   }
 
   async alarm(): Promise<void> {
@@ -146,6 +151,10 @@ export class TwitchChannel extends DurableObject<StorageEnv> {
 
   messageCache(): MessageCache {
     return this._messageCache;
+  }
+
+  emotes(): ChannelEmotes {
+    return this._emotes;
   }
 
   getHandler(handlerId: HandlerId): HandlerState {

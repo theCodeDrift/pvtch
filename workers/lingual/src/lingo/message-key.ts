@@ -1,6 +1,11 @@
 import type { ChatFragment } from '@pvtch/shared/twitch-eventsub';
 
-import { preprocess, textFromFragments } from './preprocess';
+import {
+  NO_EMOTES,
+  preprocess,
+  textFromFragments,
+  type EmoteNames,
+} from './preprocess';
 
 const PUNCTUATION_RE = /\p{P}/gu;
 
@@ -10,9 +15,10 @@ const PUNCTUATION_RE = /\p{P}/gu;
  * never holds chat text. Undefined when no words are left.
  */
 export async function messageKey(
-  fragments: readonly ChatFragment[]
+  fragments: readonly ChatFragment[],
+  emotes: EmoteNames = NO_EMOTES
 ): Promise<string | undefined> {
-  const normalized = preprocess(textFromFragments(fragments))
+  const normalized = preprocess(textFromFragments(fragments), emotes)
     .normalize('NFKC')
     .toLowerCase()
     .replaceAll(PUNCTUATION_RE, '')
