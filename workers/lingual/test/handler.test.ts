@@ -117,6 +117,29 @@ describe('handleLingualEvent', () => {
     expect(t.channel(BROADCASTER_ID).emotesCalls).toBe(1);
   });
 
+  it('makes one emote request for a burst on a cold isolate', async () => {
+    t.channel(BROADCASTER_ID).emoteNames = ['om'];
+    const burst = ['m-1', 'm-2', 'm-3'].map((messageId, index) =>
+      handleLingualEvent(
+        t.env,
+        handlerEvent(
+          chatEvent({
+            message: {
+              text: `hola amigos ${index}`,
+              fragments: [{ type: 'text', text: `hola amigos ${index}` }],
+            },
+          }),
+          { messageId }
+        ),
+        delivery(1, `q-${messageId}`)
+      )
+    );
+
+    await Promise.all(burst);
+
+    expect(t.channel(BROADCASTER_ID).emotesCalls).toBe(1);
+  });
+
   it('translates without emote names when the channel cannot give them', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     t.channel(BROADCASTER_ID).emotes = () => {

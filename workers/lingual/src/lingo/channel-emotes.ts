@@ -9,20 +9,39 @@ const MAX_CHANNELS = 500;
 
 const cache = new Map<string, { names: EmoteNames; expiresAt: number }>();
 
+/** Requests in flight, so a burst on a cold isolate makes one RPC. */
+const loading = new Map<string, Promise<EmoteNames>>();
+
 /**
  * The channel's third-party emote names, as a Set built once per
  * EMOTE_NAMES_TTL_MS, so a busy chat costs one RPC every few minutes rather
  * than one per message. A failure leaves emotes unfiltered rather than
  * failing the message: the last names this isolate had, or none.
  */
-export async function channelEmoteNames(
+export function channelEmoteNames(
   channel: ReturnType<Env['TWITCH_CHANNEL']['get']>,
   broadcasterId: string,
   now = Date.now()
 ): Promise<EmoteNames> {
   const cached = cache.get(broadcasterId);
-  if (cached && cached.expiresAt > now) return cached.names;
+  if (cached && cached.expiresAt > now) return Promise.resolve(cached.names);
 
+  let pending = loading.get(broadcasterId);
+  if (!pending) {
+    pending = loadEmoteNames(channel, broadcasterId, now).finally(() => {
+      loading.delete(broadcasterId);
+    });
+    loading.set(broadcasterId, pending);
+  }
+  return pending;
+}
+
+async function loadEmoteNames(
+  channel: ReturnType<Env['TWITCH_CHANNEL']['get']>,
+  broadcasterId: string,
+  now: number
+): Promise<EmoteNames> {
+  const cached = cache.get(broadcasterId);
   try {
     using emotes = await channel.emotes();
     const names: EmoteNames = new Set(await emotes.names());
@@ -45,4 +64,5 @@ export async function channelEmoteNames(
 /** Test-only: forget every channel. */
 export function clearEmoteNameCache(): void {
   cache.clear();
+  loading.clear();
 }
